@@ -163,7 +163,7 @@ export async function pressControl(
 			if (settings.cwd?.trim() && !isDirectory(dir)) {
 				return { text: "NO SUCH DIR", ok: false };
 			}
-			await bridge.createTab(term.spaceId, dir || undefined);
+			await bridge.createTab(term.herdrSpaceId || term.spaceId, dir || undefined);
 			return { text: "OPENED", ok: true };
 		}
 		const text = sendText(kind, settings, cycleValue);

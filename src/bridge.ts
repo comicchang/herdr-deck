@@ -88,11 +88,22 @@ export class Bridge {
 		}
 	}
 
-	/** Shows the agent in the window (opening the window if it is closed) and brings it forward. */
-	public async focusAgent(address: string): Promise<void> {
+	/**
+	 * Shows the agent in the window (opening the window if it is closed) and brings it forward.
+	 * Headless/orphan sub-agents have no pane in Herdr.app, so `agent.focus` silently returns
+	 * `{ ok: true }` without moving focus; fall back to `terminal.peek` so the user can view/keep it.
+	 */
+	public async focusAgent(address: string): Promise<"focused" | "peeked"> {
 		await this.app.ensureOpen();
 		await this.app.run("agent.focus", { terminal: address });
+		const after = await this.app.status().catch(() => null);
+		if (after?.terminal !== address) {
+			await this.app.run("terminal.peek", { terminal: address });
+			await this.app.raise();
+			return "peeked";
+		}
 		await this.app.raise();
+		return "focused";
 	}
 
 	/** Pastes the text and presses Enter; the core refuses a blocked agent. */

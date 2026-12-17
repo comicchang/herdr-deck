@@ -32,7 +32,20 @@ async function setup(opts: { window?: boolean; front?: boolean | null } = {}) {
 		}
 	}).start();
 	const appSock = tempSocket("herdr-app.sock");
-	const window = opts.window === false ? undefined : await new FakeWindow(appSock.path, (req) => ("status" in req ? { space: "shop", tab: "cms", agent: "t1" } : { ok: true })).start();
+	let focusedAgent = "t1";
+	const window =
+		opts.window === false
+			? undefined
+			: await new FakeWindow(appSock.path, (req) => {
+					if ("status" in req) {
+						return { space: "shop", tab: "cms", agent: focusedAgent };
+					}
+					const args = req.args as { terminal?: string } | undefined;
+					if (req.do === "agent.focus" && args?.terminal !== "headless/t9") {
+						focusedAgent = String(args?.terminal ?? focusedAgent);
+					}
+					return { ok: true };
+				}).start();
 	const opened: string[] = [];
 	const hc = new HcClient(coreSock.path, 500);
 	const bridge = new Bridge({
@@ -64,8 +77,18 @@ describe("snapshot", () => {
 describe("commands", () => {
 	test("focusAgent asks the window, then raises it", async () => {
 		const { bridge, window, opened } = await setup();
-		await bridge.focusAgent("t3");
-		expect(window!.requests.at(-1)).toEqual({ do: "agent.focus", args: { terminal: "t3" } });
+		expect(await bridge.focusAgent("t3")).toBe("focused");
+		expect(
+			window!.requests.some((r) => r.do === "agent.focus" && (r.args as { terminal?: string } | undefined)?.terminal === "t3"),
+		).toBe(true);
+		expect(window!.requests.some((r) => r.do === "terminal.peek")).toBe(false);
+		expect(opened).toHaveLength(1);
+	});
+
+	test("focusAgent falls back to terminal.peek when agent.focus does not move focus", async () => {
+		const { bridge, window, opened } = await setup();
+		expect(await bridge.focusAgent("headless/t9")).toBe("peeked");
+		expect(window!.requests.at(-1)).toEqual({ do: "terminal.peek", args: { terminal: "headless/t9" } });
 		expect(opened).toHaveLength(1);
 	});
 

@@ -59,10 +59,12 @@ export type KeyHandle = {
 	showAlert(): Promise<void>;
 };
 
-export type BridgeLike = Pick<
-	Bridge,
-	"createSpace" | "createTab" | "focus" | "focusAgent" | "send" | "sendKeys" | "snapshot" | "subscribeChanges"
->;
+export type BridgeLike = Omit<
+	Pick<Bridge, "createSpace" | "createTab" | "focus" | "focusAgent" | "send" | "sendKeys" | "snapshot" | "subscribeChanges">,
+	"focusAgent"
+> & {
+	focusAgent: (address: string) => Promise<"focused" | "peeked" | void>;
+};
 
 export type Logger = { error(message: string): void; info(message: string): void };
 
@@ -332,7 +334,12 @@ export class DeckController {
 
 	private async focus(address: string): Promise<void> {
 		try {
-			await this.bridge.focusAgent(address);
+			const outcome = await this.bridge.focusAgent(address);
+			if (outcome === "peeked") {
+				this.pendingFocus = "";
+				this.render();
+				return;
+			}
 			void this.pollFocus();
 		} catch (err) {
 			this.pendingFocus = "";
@@ -342,6 +349,32 @@ export class DeckController {
 			this.log.error(`focus ${address} failed: ${err}`);
 			setTimeout(() => this.render(), FOCUS_FAILURE_FLASH_MS + 100);
 		}
+	}
+
+	private alertingDescendant(rootAddress: string): string | undefined {
+		if (!this.snapshot) {
+			return undefined;
+		}
+		const byAddress = new Map(this.snapshot.agents.map((a) => [a.address, a]));
+		const isDescendant = (agent: Term): boolean => {
+			let cur = agent.parentAddress;
+			const seen = new Set<string>([agent.address]);
+			while (cur && !seen.has(cur)) {
+				if (cur === rootAddress) {
+					return true;
+				}
+				seen.add(cur);
+				cur = byAddress.get(cur)?.parentAddress ?? null;
+			}
+			return false;
+		};
+		for (const wanted of ["blocked", "error"] as const) {
+			const hit = this.snapshot.agents.find((a) => a.address !== rootAddress && agentState(a) === wanted && isDescendant(a));
+			if (hit) {
+				return hit.address;
+			}
+		}
+		return undefined;
 	}
 
 	/** FOCUSING… while a requested focus is unconfirmed, FAILED briefly after an error. */
@@ -559,7 +592,8 @@ export class DeckController {
 		}
 
 		const byAddress = new Map(agents.map((agent) => [agent.address, agent]));
-		const slots = this.assignment.update(agents.map((agent) => agent.address));
+		// Always preserve exact canonical display order (parent immediately followed by its sub-tabs).
+		const slots = agents.map((agent) => agent.address);
 
 		const keys = ordered.length;
 		const pagerOn = pagerActive(slots.length, keys);
@@ -593,6 +627,7 @@ export class DeckController {
 				footer: undefined as string | undefined,
 				footerRed: false,
 				mark: this.scope ? undefined : agent.spaceColor,
+				inScope: Boolean(this.scope),
 			};
 			if (!offline) {
 				this.roles.set(id, "agent");
@@ -649,26 +684,31 @@ export class DeckController {
 					break;
 				case "scope": {
 					const n = this.agentsInScope().length;
+					const curSpace = live ? this.snapshot?.spaces.find((space) => space.id === this.scope) : undefined;
+					const allCounts = live && this.snapshot ? countStates(this.snapshot.agents) : undefined;
+					const globalUrgent = allCounts ? allCounts.blocked + allCounts.error : 0;
 					this.setImage(
 						id,
 						inst,
 						this.picking
 							? controlTile({
-								caption: "pick scope",
+								caption: "SPACES",
+								badge: "PICK",
 								value: "ALL",
-								footer: "TAP FOR ALL",
+								footer: "TAP → ALL",
 								tone: "mauve",
 								color: "#ffffff",
 							})
 							: controlTile({
-								caption: "scope",
+								caption: "SPACES",
+								badge: !this.scope ? "ALL" : curSpace?.machine || "LOCAL",
 								value: scopeName(this.snapshot, this.scope),
-								// A space fills the key with its colour; ALL and colourless spaces stay dark with white text.
-								fill: live ? this.snapshot?.spaces.find((space) => space.id === this.scope)?.color : undefined,
+								fill: curSpace?.color,
 								color: "#ffffff",
-								footer: live ? `${n} AGENT${n === 1 ? "" : "S"}` : this.offline() ? "OFFLINE" : "",
-								tone: "mauve",
+								footer: live ? `${n} UNIT${n === 1 ? "" : "S"}` : this.offline() ? "OFFLINE" : "",
+								tone: this.scope ? "blue" : "mauve",
 								dim: !live,
+								alertCount: globalUrgent,
 							}),
 					);
 					break;
@@ -688,7 +728,7 @@ export class DeckController {
 			this.roles.set(id, "scopeOption");
 			this.assigned.set(id, space.id);
 			const counts = countStates(scoped(snapshot, space.id));
-			this.setImage(id, inst, scopeOptionTile(space.name, space.color, counts, space.id === this.scope));
+			this.setImage(id, inst, scopeOptionTile(space.name, space.color, counts, space.id === this.scope, space.machine));
 		}
 	}
 
@@ -713,7 +753,21 @@ export class DeckController {
 					: target
 						? this.focusFeedback(target)
 						: {};
-				image = summaryTile(countStates(this.agentsInScope()), look, feedback);
+				const scopedCounts = countStates(this.agentsInScope());
+				const allAgents = this.snapshot?.agents ?? [];
+				const allCounts = countStates(allAgents);
+				const activeSpaces = this.scope
+					? 1
+					: (this.snapshot?.spaces.filter((sp) => allAgents.some((a) => a.spaceId === sp.id)).length ?? 0);
+				image = summaryTile(scopedCounts, look, {
+					...feedback,
+					scoped: Boolean(this.scope),
+					spaceCount: activeSpaces,
+					globalAlert: {
+						urgent: allCounts.blocked + allCounts.error,
+						unseen: allCounts.unseen,
+					},
+				});
 			}
 			this.setImage(id, inst, image);
 		}
@@ -747,6 +801,23 @@ export class DeckController {
 	private tap(id: string, inst: Instance): void {
 		switch (inst.kind) {
 			case "summary":
+				if (this.picking) {
+					this.closePicker("");
+				} else if (this.scope) {
+					this.scope = "";
+					this.assignment = new Assignment();
+					this.page = 0;
+					this.saveScope("");
+					this.render();
+				} else if (this.ready() && this.snapshot) {
+					// Already in ALL SPACES: if any agent globally needs attention (blocked/error/unseen), jump right to it!
+					const next = attentionQueue(this.snapshot.agents, focusedAddress(this.snapshot))[0];
+					if (next) {
+						this.summaryTargets.set(id, next);
+						this.startFocus(next);
+					}
+				}
+				return;
 			case "open":
 				this.openDeck(inst);
 				return;
@@ -779,7 +850,13 @@ export class DeckController {
 			case "agent": {
 				const address = this.assigned.get(id);
 				if (address) {
-					this.startFocus(address);
+					const agent = this.snapshot?.agents.find((a) => a.address === address);
+					const st = agent ? agentState(agent) : null;
+					const target =
+						!this.scope && agent?.subagentAlert && st !== "blocked" && st !== "error"
+							? (this.alertingDescendant(address) ?? address)
+							: address;
+					this.startFocus(target);
 				}
 				break;
 			}

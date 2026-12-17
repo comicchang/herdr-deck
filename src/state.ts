@@ -41,9 +41,14 @@ export function agentState(agent: Term): AgentState {
 	return agent.turn > agent.seen ? "unseen" : "idle";
 }
 
-/** Agents within the scope: one space's, or every space's when scope is "". */
+/**
+ * Agents within the scope: one space's (including its sub-tabs), or every space's
+ * top-level agents when scope is "" (ALL hides sub-tabs like sub-se under MAIN).
+ */
 export function scoped(snapshot: Snapshot, scope: string): Term[] {
-	return scope ? snapshot.agents.filter((agent) => agent.spaceId === scope) : snapshot.agents;
+	return scope
+		? snapshot.agents.filter((agent) => agent.spaceId === scope)
+		: snapshot.agents.filter((agent) => !agent.isSubTab);
 }
 
 export function countStates(agents: Term[]): Counts {

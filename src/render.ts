@@ -1,6 +1,12 @@
 /**
- * SVG key images. Palette is Catppuccin Mocha, matching Herdr's default
- * theme family.
+ * Evangelion UI (https://www.ff.bio/ui/evangelion/components — Original 1995)
+ * Exact port of .eu-panel, .eu-dir-card, .eu-kpi-card, .eu-chamber-card & EvaEmergencyHex:
+ *   - Edge-to-edge horizontal text (x=6..138, 132px usable width, zero side decorations)
+ *   - Subtle 45° chamfered wireframe hull (x=1.5..142.5)
+ *   - Authentic typography: DIN Condensed (--eva-telop), SF Mono (--eva-mono),
+ *     PingFang SC (CJK titles), horizontally compressed Hiragino Mincho ProN (--eva-mincho)
+ *   - Official tokens: --eu-bg #060405, --eu-surface #0b0607, --eu-surface-2 #12090a,
+ *     --eu-accent #f08724, --eu-mint #5ee39b, --eu-alert #e31c18, --eu-blue #4c96ff, --eu-ink #f4e8dc
  */
 import type { GitInfo } from "./bridge";
 import { type FooterItem, footerRow } from "./glyphs";
@@ -8,83 +14,144 @@ import type { Term } from "./model";
 import { RAM_SVG } from "./ram";
 import type { AgentState, Counts } from "./state";
 
-const COL_BG = "#1e1e2e";
-const COL_SURFACE = "#313244";
-const COL_TEXT = "#cdd6f4";
-const COL_WHITE = "#ffffff";
-/** The agent on screen: a light grey, quieter than white next to the state colours. */
-const COL_FOCUS = "#d4d6dc";
-const COL_SUBTEXT = "#a6adc8";
-const COL_RED = "#ff0033";
-const COL_PEACH = "#ff6a00";
-const COL_YELLOW = "#ffd000";
-const COL_GREEN = "#00ff44";
-const COL_BLUE = "#0080ff";
-const COL_MAUVE = "#b030ff";
-const COL_OVERLAY = "#6c7086";
-const COL_TEAL = "#00e5c8";
+const EU_BG = "#060405";
+const EU_SURFACE = "#0b0607";
+const EU_SURFACE_2 = "#12090a";
+const EU_ACCENT = "#f08724";
+const EU_BORDER = "#7d4614"; // rgba(240, 135, 36, 0.5) over #060405
+const EU_BORDER_SOFT = "#3f240b"; // rgba(240, 135, 36, 0.24) over #060405
+const EU_INK = "#f4e8dc";
+const EU_MUTED = "#a39589"; // rgba(244, 232, 220, 0.62)
+const EU_DIM = "#6d6057";
+const EU_MINT = "#5ee39b";
+const EU_MINT_BORDER = "#2e754f";
+const EU_ALERT = "#e31c18";
+const EU_HEX_RED = "#ff2214";
+const EU_HEX_INK = "#120100";
+const EU_ALERT_BG = "#160404";
+const EU_BLUE = "#4c96ff";
+const EU_BLUE_LIT = "#7cc0ff";
+const EU_BLUE_BORDER = "#2a528a";
+const EU_WHITE = "#ffffff";
+
+const FONT_TELOP = "'DIN Condensed','Avenir Next Condensed','Arial Narrow',sans-serif";
+const FONT_SANS = "-apple-system,'PingFang SC','Hiragino Sans','Helvetica Neue',sans-serif";
+const FONT_MONO = "'SF Mono',Menlo,Consolas,monospace";
+const FONT_MINCHO = "'Hiragino Mincho ProN','YuMincho','Songti SC',Georgia,serif";
 
 export type TileOpts = {
 	dim?: boolean;
 	focused?: boolean;
 	footer?: string;
 	footerRed?: boolean;
-	/** The space's colour, marked on the key while the deck shows every space. */
 	mark?: string;
+	inScope?: boolean;
 };
 
-/** Advance widths of bold sans-serif capitals, in em (Helvetica Bold). */
-const CAPS: Record<string, number> = {
-	I: 0.28,
-	J: 0.56,
-	M: 0.83,
-	W: 0.94,
-	" ": 0.28,
-	E: 0.67,
-	F: 0.61,
-	L: 0.61,
-	T: 0.61,
-	Z: 0.61,
-	G: 0.78,
-	O: 0.78,
-	Q: 0.78,
-	P: 0.67,
-	S: 0.67,
-	V: 0.67,
-	X: 0.67,
-	Y: 0.67,
-};
-
-/** Rough rendered width of a bold label; SVG text cannot be measured here. */
-function labelWidth(label: string, size: number): number {
-	return [...label].reduce((w, c) => w + (CAPS[c] ?? (/[A-Z]/.test(c) ? 0.72 : 0.6)) * size, 0);
+function shortMachine(machine: string | undefined): string {
+	if (!machine) return "";
+	const up = machine.toUpperCase();
+	if (up === "ALL" || up === "PICK" || up === "LOCAL") return up === "LOCAL" ? "LOC" : up;
+	const ipv4 = machine.match(/(\.\d+)$/);
+	if (ipv4) return ipv4[1];
+	const low = machine.toLowerCase();
+	if (low.includes("wsl")) return "WSL";
+	const segs = machine.split(/[-_.]+/).filter(Boolean);
+	if (segs.length >= 2 && /^\d+$/.test(segs[segs.length - 1])) {
+		return (segs[segs.length - 2][0] + segs[segs.length - 1]).toUpperCase();
+	}
+	return machine.slice(0, 4).toUpperCase();
 }
 
-const LABEL_SIZE = 18;
-const DOT_GAP = 6;
-const DOT_R = 6;
+function shortTermId(address: string): string {
+	const slash = address.lastIndexOf("/");
+	return (slash >= 0 ? address.slice(slash + 1) : address).toUpperCase();
+}
+
+function chamferPts(x: number, y: number, w: number, h: number, c = 6): string {
+	return [
+		`${x + c},${y}`,
+		`${x + w - c},${y}`,
+		`${x + w},${y + c}`,
+		`${x + w},${y + h - c}`,
+		`${x + w - c},${y + h}`,
+		`${x + c},${y + h}`,
+		`${x},${y + h - c}`,
+		`${x},${y + c}`,
+	].join(" ");
+}
+
+/** Authentic EVA horizontally compressed Mincho serif kanji (scaleX 0.78). */
+function evaKanji(x: number, y: number, word: string, size: number, fill: string, anchor: "start" | "middle" | "end" = "end"): string {
+	return `<g transform="translate(${x},${y}) scale(0.78,1)"><text x="0" y="0" fill="${fill}" font-family="${FONT_MINCHO}" font-size="${size}" font-weight="800" text-anchor="${anchor}">${esc(word)}</text></g>`;
+}
 
 /**
- * The space label in the corner, always at the same place; while every space
- * is shown, a dot in the space's colour follows it (outlined on coloured
- * keys so it reads on any background). Labels too long for the dot are cut.
+ * Borderless-sides EVA horizontal-rule panel (ZERO left/right vertical borders!).
+ * Only crisp top & bottom horizontal EVA structural rails so text occupies x=2..142 (140px).
  */
-function spaceLabel(name: string, sub: string, background: string, mark: string | undefined): string {
-	let label = truncate(name, 11);
-	const room = 136 - (mark ? DOT_GAP + DOT_R * 2 : 0);
-	for (let n = [...label].length; n > 3 && labelWidth(label, LABEL_SIZE) > room; n--) {
-		label = truncate(name, n - 1);
+function euPanelShell(
+	_id: string,
+	border: string,
+	bg: string,
+	inner: string,
+	opts: { focused?: boolean; hazardTop?: boolean } = {},
+): string {
+	// Per evangelion.css line 772: focus uses crisp warm ivory --eu-ink (#f4e8dc), not green!
+	const topCol = opts.focused ? EU_INK : border;
+	const barH = opts.focused ? 3 : 2;
+	let topHaz = "";
+	if (opts.hazardTop) {
+		topHaz = `<g>`;
+		for (let px = -6; px < 150; px += 9) {
+			topHaz += `<polygon points="${px},4 ${px + 4.5},4 ${px + 8},0 ${px + 3.5},0" fill="${EU_ALERT}"/>`;
+		}
+		topHaz += `</g>`;
 	}
-	let svg = `<text x="8" y="22" fill="${sub}" font-family="sans-serif" font-size="${LABEL_SIZE}" font-weight="700">${esc(label)}</text>`;
-	if (mark) {
-		const cx = round(8 + labelWidth(label, LABEL_SIZE) + DOT_GAP + DOT_R);
-		const outline = background === COL_BG ? "" : ` stroke="${COL_BG}" stroke-width="2"`;
-		svg += `<circle cx="${cx}" cy="16" r="${DOT_R}" fill="${mark}"${outline}/>`;
-	}
-	return svg;
+	return (
+		`<rect width="144" height="144" fill="${bg}"/>` +
+		inner +
+		(opts.hazardTop ? topHaz : `<rect x="0" y="0" width="144" height="${barH}" fill="${topCol}"/>`) +
+		`<rect x="0" y="${144 - barH}" width="144" height="${barH}" fill="${topCol}"/>`
+	);
 }
 
-/** Black or white, whichever reads better on the colour (WCAG contrast). */
+/** Full-width .eu-panel-head strip (x=0..144, text x=2..142). */
+function euPanelHead(
+	leftLabel: string,
+	rightTag: string,
+	opts: { accent: string; border: string; leftColor?: string; rightColor?: string; headBg?: string; alertTag?: boolean },
+): string {
+	const maxChars = rightTag.length > 4 ? 15 : 17;
+	let s = `<rect x="0" y="2" width="144" height="23" fill="${opts.headBg ?? EU_SURFACE_2}"/>`;
+	s += `<line x1="0" y1="25" x2="144" y2="25" stroke="${opts.border}" stroke-width="1"/>`;
+	s += `<text x="2" y="19" fill="${opts.leftColor ?? opts.accent}" font-family="${FONT_TELOP}" font-size="14.5" font-weight="700" letter-spacing="0.5">${esc(truncate(leftLabel.toUpperCase(), maxChars))}</text>`;
+	if (opts.alertTag) {
+		const bw = Math.max(24, [...rightTag].length * 6.4 + 6);
+		const bx = 142 - bw;
+		s += `<rect x="${bx}" y="7.5" width="${bw}" height="12.5" fill="${EU_ALERT}"/>`;
+		s += `<text x="${round(bx + bw / 2)}" y="17" fill="${EU_INK}" font-family="${FONT_MONO}" font-size="8.8" font-weight="800" text-anchor="middle">${esc(rightTag)}</text>`;
+	} else {
+		s += `<text x="142" y="18" fill="${opts.rightColor ?? EU_MUTED}" font-family="${FONT_MONO}" font-size="9.5" font-weight="700" text-anchor="end">${esc(rightTag)}</text>`;
+	}
+	return s;
+}
+
+/** Full-width .eu-panel footer strip (x=0..144, text x=2..142). */
+function euPanelFoot(
+	leftText: string,
+	rightJp: string,
+	opts: { barBg: string; barInk: string; border: string; jpColor?: string },
+): string {
+	let s = `<rect x="0" y="115" width="144" height="27" fill="${opts.barBg}"/>`;
+	s += `<line x1="0" y1="115" x2="144" y2="115" stroke="${opts.border}" stroke-width="1"/>`;
+	s += `<text x="2" y="134" fill="${opts.barInk}" font-family="${FONT_TELOP}" font-size="16.5" font-weight="700" letter-spacing="0.6">${esc(truncate(leftText, 15))}</text>`;
+	if (rightJp) {
+		s += evaKanji(142, 133, rightJp, 13.5, opts.jpColor ?? opts.barInk, "end");
+	}
+	return s;
+}
+
 export function inkOn(hex: string): string {
 	const lum = (h: string) => {
 		const [r, g, b] = [1, 3, 5].map((i) => {
@@ -94,15 +161,11 @@ export function inkOn(hex: string): string {
 		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 	};
 	const l = lum(hex);
-	const onBlack = (l + 0.05) / (lum(COL_BG) + 0.05);
+	const onBlack = (l + 0.05) / (lum(EU_BG) + 0.05);
 	const onWhite = 1.05 / (l + 0.05);
-	return onBlack >= onWhite ? COL_BG : COL_WHITE;
+	return onBlack >= onWhite ? EU_BG : EU_WHITE;
 }
 
-/**
- * Base64 is the one data-URL form both Elgato's setImage contract and stock
- * OpenDeck render reliably.
- */
 function dataUrl(svg: string): string {
 	return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
@@ -119,141 +182,310 @@ function truncate(s: string, maxChars: number): string {
 	return chars.slice(0, maxChars - 1).join("") + "…";
 }
 
-/**
- * The agent's name as large as a 72-pixel key allows: short names large,
- * longer ones smaller, and names too long for one line split at a dash,
- * space or dot into two ("user-" / "management") before anything is cut.
- */
-export function fitName(name: string): { lines: string[]; size: number } {
-	const chars = [...name];
-	if (chars.length <= 7) {
-		return { lines: [name], size: 34 };
-	}
-	if (chars.length <= 9) {
-		return { lines: [name], size: 28 };
-	}
-	if (chars.length <= 11) {
-		return { lines: [name], size: 23 };
-	}
-	let best: string[] | undefined;
-	for (let i = 1; i < chars.length - 1; i++) {
-		if (!/[-_. ]/.test(chars[i])) {
-			continue;
-		}
-		const head = chars.slice(0, chars[i] === " " ? i : i + 1).join("");
-		const tail = chars.slice(i + 1).join("");
-		const worst = Math.max([...head].length, [...tail].length);
-		if (worst <= 10 && (!best || worst < Math.max(...best.map((l) => [...l].length)))) {
-			best = [head, tail];
-		}
-	}
-	if (best) {
-		return { lines: best, size: 24 };
-	}
-	return { lines: [truncate(name, 12)], size: 21 };
+function charEm(c: string): number {
+	const cp = c.codePointAt(0) ?? 0;
+	if (cp > 0x2e7f) return 1.02;
+	if (c === " ") return 0.28;
+	if (/[ilI1.,:;'!|]/.test(c)) return 0.34;
+	if (/[MW@#%&]/.test(c)) return 0.88;
+	if (/[A-Z]/.test(c)) return 0.68;
+	if (/[0-9]/.test(c)) return 0.6;
+	if (/[-_/\\]/.test(c)) return 0.44;
+	return 0.57;
 }
 
-/** Background for each state; the light fields take dark text. */
-const FIELD: Record<AgentState, string> = {
-	blocked: COL_RED,
-	error: COL_PEACH,
-	working: COL_YELLOW,
-	busy: COL_BLUE,
-	unseen: COL_TEAL,
-	idle: COL_BG,
+function measureWidth(value: string, fontSize: number): number {
+	let em = 0;
+	for (const c of value) {
+		em += charEm(c);
+	}
+	return em * fontSize;
+}
+
+function clipToWidth(value: string, maxPx: number, fontSize: number): string {
+	if (measureWidth(value, fontSize) <= maxPx) {
+		return value;
+	}
+	const ellW = measureWidth("…", fontSize);
+	let out = "";
+	let w = 0;
+	for (const c of value) {
+		const cw = charEm(c) * fontSize;
+		if (w + cw + ellW > maxPx) {
+			break;
+		}
+		out += c;
+		w += cw;
+	}
+	return out.replace(/[\s\-_:;,/]+$/, "") + "…";
+}
+
+function wrapFixed(raw: string, maxPx: number, fontSize: number, maxLines: number): string[] {
+	const cleaned = raw.replace(/\s+/g, " ").trim();
+	if (!cleaned) {
+		return [];
+	}
+	const tokens: string[] = [];
+	let buf = "";
+	const flush = () => {
+		if (buf) {
+			tokens.push(buf);
+			buf = "";
+		}
+	};
+	for (const ch of cleaned) {
+		const cp = ch.codePointAt(0) ?? 0;
+		if (ch === " ") {
+			flush();
+			tokens.push(" ");
+		} else if (cp > 0x2e7f) {
+			flush();
+			tokens.push(ch);
+		} else if (ch === "/" || ch === ":" || ch === "-" || ch === "_") {
+			buf += ch;
+			flush();
+		} else {
+			buf += ch;
+		}
+	}
+	flush();
+
+	const lines: string[] = [];
+	let current = "";
+	for (let i = 0; i < tokens.length; i++) {
+		const tok = tokens[i];
+		if (!current && tok === " ") {
+			continue;
+		}
+		const candidate = current + tok;
+		if (measureWidth(candidate, fontSize) <= maxPx) {
+			current = candidate;
+			continue;
+		}
+		if (lines.length === maxLines - 1) {
+			const rest = (current + tokens.slice(i).join("")).trim();
+			lines.push(clipToWidth(rest, maxPx, fontSize));
+			current = "";
+			break;
+		}
+		if (current.trim()) {
+			lines.push(current.trim());
+			current = tok === " " ? "" : tok;
+			if (measureWidth(current, fontSize) > maxPx) {
+				let piece = "";
+				let rem = "";
+				let split = false;
+				for (const c of current) {
+					if (!split && measureWidth(piece + c, fontSize) <= maxPx) {
+						piece += c;
+					} else {
+						split = true;
+						rem += c;
+					}
+				}
+				if (piece) {
+					lines.push(piece);
+					current = rem;
+				}
+			}
+		} else {
+			let piece = "";
+			let rem = "";
+			let split = false;
+			for (const c of tok) {
+				if (!split && measureWidth(piece + c, fontSize) <= maxPx) {
+					piece += c;
+				} else {
+					split = true;
+					rem += c;
+				}
+			}
+			lines.push(piece || tok);
+			current = rem;
+		}
+	}
+	if (current.trim() && lines.length < maxLines) {
+		lines.push(clipToWidth(current.trim(), maxPx, fontSize));
+	} else if (current.trim() && lines.length === maxLines) {
+		lines[maxLines - 1] = clipToWidth(lines[maxLines - 1] + current, maxPx, fontSize);
+	}
+	return lines;
+}
+
+export function fitName(name: string): { lines: string[]; size: number } {
+	return { lines: wrapFixed(name, 130, 15, 2), size: 15 };
+}
+
+type StateTheme = {
+	bg: string;
+	border: string;
+	accent: string;
+	footBg: string;
+	footInk: string;
+	jpTag: string;
+	hazardTop?: boolean;
 };
 
-/** The word naming the state, so it is never carried by colour alone. */
+const STATE_THEME: Record<AgentState, StateTheme> = {
+	blocked: {
+		bg: EU_ALERT_BG,
+		border: EU_ALERT,
+		accent: EU_HEX_RED,
+		footBg: EU_ALERT,
+		footInk: EU_INK,
+		jpTag: "緊急",
+		hazardTop: true,
+	},
+	error: {
+		bg: EU_ALERT_BG,
+		border: EU_ALERT,
+		accent: EU_HEX_RED,
+		footBg: EU_ALERT,
+		footInk: EU_INK,
+		jpTag: "異常",
+		hazardTop: true,
+	},
+	unseen: {
+		bg: EU_ALERT_BG,
+		border: EU_ALERT,
+		accent: EU_HEX_RED,
+		footBg: EU_ALERT,
+		footInk: EU_INK,
+		jpTag: "確認",
+		hazardTop: true,
+	},
+	working: {
+		bg: EU_SURFACE,
+		border: EU_BORDER,
+		accent: EU_ACCENT,
+		footBg: EU_SURFACE_2,
+		footInk: EU_ACCENT,
+		jpTag: "稼働",
+	},
+	busy: {
+		bg: EU_SURFACE,
+		border: EU_BLUE_BORDER,
+		accent: EU_BLUE_LIT,
+		footBg: "#0a1220",
+		footInk: EU_BLUE_LIT,
+		jpTag: "連携",
+	},
+	idle: {
+		bg: EU_SURFACE,
+		border: EU_BLUE_BORDER,
+		accent: EU_BLUE_LIT,
+		footBg: "#0a1220",
+		footInk: EU_BLUE_LIT,
+		jpTag: "待機",
+	},
+};
+
 function stateWord(agent: Term, state: AgentState): string {
+	const subTag = agent.subagents > 0 ? ` +${agent.subagents}` : "";
+	if (agent.subagentAlert && state !== "blocked" && state !== "error") {
+		return "SUB ALERT";
+	}
 	switch (state) {
 		case "blocked":
 			return agent.kind ? agent.kind.toUpperCase() : "BLOCKED";
 		case "error":
 			return "ERROR";
 		case "working":
-			return agent.progress != null ? `WORKING ${agent.progress}%` : "WORKING";
+			return agent.progress != null ? `RUN ${agent.progress}%${subTag}` : `ACTIVE${subTag}`;
+		case "busy":
+			return `SUB ×${agent.subagents}`;
 		case "unseen":
-			return `${(agent.status || "done").toUpperCase()} · NEW`;
+			return agent.subagentUnseen && agent.turn <= agent.seen ? `SUB NEW +${agent.subagentUnseen}` : "NEED CHECK";
 		default:
-			return (agent.status || "idle").toUpperCase();
+			return `${(agent.status || "idle").toUpperCase()}${subTag}`;
 	}
 }
 
-/**
- * One agent, sized for the MK.2's 72-pixel keys. The whole background
- * carries its state: red blocked, peach error, yellow working, blue when its
- * sub-agents still work, teal for a finished turn nobody has looked at, plain
- * otherwise. The agent Herdr shows (while Herdr is in front) turns light
- * grey instead, with its status colour as a bar behind the bottom word. Text: the space in
- * the corner, the agent's name as large as it fits, its session title (or
- * repository), and a footer naming the state.
- */
 export function agentTile(agent: Term, state: AgentState, info: GitInfo, opt: TileOpts = {}): string {
-	let background = COL_BG;
-	let foreground = COL_TEXT;
-	let sub = COL_SUBTEXT;
-	if (!opt.dim) {
-		background = opt.focused ? COL_FOCUS : FIELD[state];
-		if (background !== COL_BG) {
-			[foreground, sub] = [COL_BG, COL_BG];
-		}
-	}
-	const second = agent.title || (info.repo !== agent.name ? info.repo : "");
-	let footer = opt.footer ?? "";
-	let items: FooterItem[] = [];
-	if (!footer && !opt.dim) {
-		if (state === "busy") {
-			items = [{ glyph: "subagents", text: String(agent.subagents) }];
-		} else {
-			footer = stateWord(agent, state);
-		}
-	}
-	// The selected agent keeps a status colour on a full-width bar along the
-	// bottom; idle and seen have no colour of their own, so they get none.
-	const bar = opt.focused && !opt.dim && FIELD[state] !== COL_BG ? (opt.footerRed ? COL_BG : FIELD[state]) : undefined;
-	const barInk = bar === COL_BG ? COL_TEXT : COL_BG;
-	const footerColor = opt.footerRed ? (background === COL_RED ? COL_BG : COL_RED) : bar ? barInk : sub;
+	const effectiveState: AgentState =
+		agent.subagentAlert && state !== "blocked" && state !== "error"
+			? "error"
+			: (agent.subagentUnseen ?? 0) > 0 && state === "idle"
+				? "unseen"
+				: state;
+	const th = STATE_THEME[effectiveState];
+	const isDone = effectiveState === "idle" && agent.status === "done";
+	const needsAttention = effectiveState === "blocked" || effectiveState === "error" || effectiveState === "unseen";
 
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
-	if (background !== COL_BG) {
-		svg += `<rect width="144" height="144" fill="${background}"/>`;
-	}
+	// Keep unified MAGI Amber architectural chrome (--eu-surface / --eu-surface-2 / --eu-border)
+	// across ALL non-alert cards; use --eu-mint (#5ee39b) ONLY as a surgical text accent on DONE!
+	const bg = needsAttention ? EU_ALERT_BG : EU_SURFACE;
+	const border = needsAttention ? EU_ALERT : EU_BORDER;
+	const accent = needsAttention ? EU_HEX_RED : EU_ACCENT;
+	const footBg = opt.footerRed || needsAttention ? EU_ALERT : EU_SURFACE_2;
+	const footInk = opt.footerRed || needsAttention ? EU_INK : isDone ? EU_MINT : th.footInk;
+	const jpTag = isDone ? "完了" : th.jpTag;
+
+	const hostTag = shortMachine(agent.machine) || "LOC";
+	const badgeText = needsAttention && !agent.machine ? (effectiveState === "unseen" ? "NEW" : "ALERT") : opt.focused && !agent.machine ? "LOCK" : hostTag;
+	const sessionTitle = agent.title || (info.repo && info.repo !== agent.name ? info.repo : "") || agent.spaceName;
+	const footer = opt.footer ?? stateWord(agent, state);
+
+	let inner = "";
 	if (opt.dim) {
-		svg += `<g opacity="0.45">`;
+		inner += `<g opacity="0.45">`;
 	}
-	svg += spaceLabel(agent.spaceName.toUpperCase(), sub, background, opt.dim ? undefined : opt.mark);
-	const name = fitName(agent.name);
-	const two = name.lines.length === 2;
-	name.lines.forEach((line, i) => {
-		const y = two ? 58 + i * 26 : 68 + name.size / 3;
-		svg += `<text x="72" y="${round(y)}" fill="${foreground}" font-family="sans-serif" font-size="${name.size}" font-weight="700" text-anchor="middle">${esc(line)}</text>`;
+
+	// === TOP .eu-panel-head STRIP (unified MAGI Amber chrome) ===
+	inner += euPanelHead(agent.spaceName, badgeText, {
+		accent,
+		border,
+		leftColor: opt.focused ? EU_INK : accent,
+		rightColor: opt.focused && !agent.machine ? EU_INK : agent.machine ? accent : EU_MUTED,
+		headBg: needsAttention ? "#240606" : EU_SURFACE_2,
+		alertTag: needsAttention,
 	});
-	if (second) {
-		svg += `<text x="72" y="${two ? 110 : 108}" fill="${sub}" font-family="sans-serif" font-size="18" text-anchor="middle">${esc(truncate(second, 13))}</text>`;
+
+	// === BODY ROW 1: Unit / Manual Name (y=44, full edge-to-edge x=2..142!) ===
+	if (agent.roleName) {
+		const roleText = agent.roleName.toUpperCase();
+		const roleColor = agent.isSubTab ? EU_BLUE_LIT : accent;
+		inner += `<text x="2" y="45" fill="${roleColor}" font-family="${FONT_TELOP}" font-size="19" font-weight="700" letter-spacing="0.5">${esc(truncate(roleText, 18))}</text>`;
+		inner += `<text x="142" y="43.5" fill="${agent.isSubTab ? EU_BLUE : EU_DIM}" font-family="${FONT_MONO}" font-size="8.8" font-weight="700" text-anchor="end">${agent.isSubTab ? "SUB" : "ROOT"}</text>`;
+		inner += `<line x1="0" y1="49.5" x2="144" y2="49.5" stroke="${roleColor}" stroke-opacity="0.28" stroke-width="1"/>`;
+	} else {
+		inner += `<text x="2" y="42" fill="${EU_MUTED}" font-family="${FONT_MONO}" font-size="10" font-weight="700" letter-spacing="0.5">${esc(shortTermId(agent.address))}</text>`;
+		if (agent.appLabel) {
+			inner += `<text x="142" y="42" fill="${EU_DIM}" font-family="${FONT_MONO}" font-size="8.8" font-weight="700" text-anchor="end">${esc(agent.appLabel)}</text>`;
+		}
+		inner += `<line x1="0" y1="47.5" x2="144" y2="47.5" stroke="${border}" stroke-opacity="0.3" stroke-width="1"/>`;
 	}
+
+	// === BODY ROW 2: Full-width 140px session title (fixed 14px flush-left, x=2..142, y=67/85/103) ===
+	const TITLE_SIZE = 14;
+	const TITLE_PITCH = 18;
+	const lines = wrapFixed(sessionTitle, 140, TITLE_SIZE, 3);
+	lines.forEach((line, i) => {
+		inner += `<text x="2" y="${67 + i * TITLE_PITCH}" fill="${EU_INK}" font-family="${FONT_SANS}" font-size="${TITLE_SIZE}" font-weight="600">${esc(line)}</text>`;
+	});
+
+	// === BOTTOM .eu-panel FOOTER (y=115..142) ===
+	inner += euPanelFoot(footer, jpTag, {
+		barBg: footBg,
+		barInk: footInk,
+		border: needsAttention ? EU_ALERT : border,
+		jpColor: needsAttention ? EU_INK : footInk,
+	});
+
 	if (opt.dim) {
-		svg += `</g>`;
+		inner += `</g>`;
 	}
-	if (bar) {
-		svg += `<rect x="0" y="116" width="144" height="28" fill="${bar}"/>`;
-	}
-	if (items.length) {
-		svg += footerRow(items, 130, bar ? barInk : COL_BG);
-	} else if (footer) {
-		svg += `<text x="72" y="138" fill="${footerColor}" font-family="sans-serif" font-size="19" font-weight="700" text-anchor="middle">${esc(truncate(footer, 12))}</text>`;
-	}
-	svg += `</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_agent", border, bg, inner, { focused: Boolean(opt.focused && !opt.dim), hazardTop: th.hazardTop })}</svg>`;
 	return dataUrl(svg);
 }
 
-/** Summary order and colours: what needs you first. */
 const STATES: { state: AgentState; colour: string; word: string }[] = [
-	{ state: "blocked", colour: COL_RED, word: "BLOCKED" },
-	{ state: "error", colour: COL_PEACH, word: "ERROR" },
-	{ state: "working", colour: COL_YELLOW, word: "WORKING" },
-	{ state: "busy", colour: COL_BLUE, word: "BUSY" },
-	{ state: "unseen", colour: COL_TEAL, word: "NEW" },
-	{ state: "idle", colour: COL_OVERLAY, word: "IDLE" },
+	{ state: "blocked", colour: EU_HEX_RED, word: "BLOCKED" },
+	{ state: "error", colour: EU_ALERT, word: "ERROR" },
+	{ state: "unseen", colour: EU_ALERT, word: "NEED YOU" },
+	{ state: "working", colour: EU_ACCENT, word: "ACTIVE" },
+	{ state: "busy", colour: EU_BLUE_LIT, word: "SUB-AGT" },
+	{ state: "idle", colour: EU_MINT, word: "NOMINAL" },
 ];
 
 export type SummaryLook = "list" | "ring";
@@ -262,264 +494,282 @@ export type SummaryOpts = {
 	dim?: boolean;
 	footer?: string;
 	footerRed?: boolean;
+	scoped?: boolean;
+	spaceCount?: number;
+	globalAlert?: { urgent: number; unseen: number };
 };
 
-function polar(cx: number, cy: number, r: number, degrees: number): string {
-	const radians = ((degrees - 90) * Math.PI) / 180;
-	return `${round(cx + r * Math.cos(radians))} ${round(cy + r * Math.sin(radians))}`;
-}
+/** Clean EvaEmergencyHex inside unified .eu-panel shell when any agent needs attention. */
+function emergencyHexSvg(word: string, subCount: string, caption: string): string {
+	const cx = 72;
+	const cy = 70;
+	const rx = 52;
+	const ry = 38;
+	const hex = `${cx - rx / 2},${cy - ry} ${cx + rx / 2},${cy - ry} ${cx + rx},${cy} ${cx + rx / 2},${cy + ry} ${cx - rx / 2},${cy + ry} ${cx - rx},${cy}`;
+	const upTri = `${cx},${cy - 29} ${cx + 12},${cy - 11} ${cx - 12},${cy - 11}`;
+	const downTri = `${cx - 12},${cy + 11} ${cx + 12},${cy + 11} ${cx},${cy + 29}`;
 
-/** Arcs drawn as paths: dash patterns differ between the hosts' renderers. */
-function ring(counts: Counts | null, cx: number, cy: number, r: number, width: number): string {
-	const present = counts ? STATES.filter((s) => counts[s.state] > 0) : [];
-	if (!counts || counts.total === 0) {
-		return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${COL_SURFACE}" stroke-width="${width}"/>`;
-	}
-	if (present.length === 1) {
-		return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${present[0].colour}" stroke-width="${width}"/>`;
-	}
-	const gap = 4;
-	let start = 0;
-	let svg = "";
-	for (const s of present) {
-		const sweep = (360 * counts[s.state]) / counts.total;
-		const from = start + gap / 2;
-		const to = start + sweep - gap / 2;
-		const large = to - from > 180 ? 1 : 0;
-		svg += `<path d="M${polar(cx, cy, r, from)}A${r} ${r} 0 ${large} 1 ${polar(cx, cy, r, to)}" fill="none" stroke="${s.colour}" stroke-width="${width}"/>`;
-		start += sweep;
-	}
-	return svg;
-}
-
-/** Text that fits inside the ring's hole, or across a list key: a flash, or why there are no counts. */
-function centreMessage(message: string, colour: string): string {
-	const size = [...message].length <= 8 ? 17 : 14;
-	return text(72, 72 + size / 3, truncate(message, 11), size, colour, 700);
-}
-
-function summaryList(counts: Counts): string {
-	const rows = STATES.filter((s) => counts[s.state] > 0).slice(0, 5);
-	if (rows.length === 0) {
-		return centreMessage("NO AGENTS", COL_OVERLAY);
-	}
-	const pitch = 27;
-	let cy = 72 - ((rows.length - 1) * pitch) / 2;
-	let svg = "";
-	for (const row of rows) {
-		svg += `<rect x="6" y="${round(cy - 9)}" width="18" height="18" rx="3" fill="${row.colour}"/>`;
-		svg += `<text x="58" y="${round(cy + 8)}" fill="${COL_TEXT}" font-family="sans-serif" font-size="24" font-weight="700" text-anchor="end">${counts[row.state]}</text>`;
-		svg += `<text x="64" y="${round(cy + 6)}" fill="${COL_SUBTEXT}" font-family="sans-serif" font-size="16" font-weight="700">${row.word}</text>`;
-		cy += pitch;
-	}
-	return svg;
+	let inner = "";
+	inner += euPanelHead("MAGI·RED", "ALERT", {
+		accent: EU_HEX_RED,
+		border: EU_ALERT,
+		headBg: "#240505",
+		alertTag: true,
+	});
+	inner += `<polygon points="${hex}" fill="${EU_HEX_RED}"/>`;
+	inner += `<polygon points="${upTri}" fill="${EU_HEX_INK}"/>`;
+	inner += `<polygon points="${downTri}" fill="${EU_HEX_INK}"/>`;
+	inner += `<text x="${cx}" y="${cy + 6}" fill="${EU_HEX_INK}" font-family="${FONT_TELOP}" font-size="19.5" font-weight="700" letter-spacing="0.8" text-anchor="middle">${esc(word)}</text>`;
+	inner += euPanelFoot(`${caption} ${subCount}`, "非常事態", {
+		barBg: EU_ALERT,
+		barInk: EU_INK,
+		border: EU_HEX_RED,
+	});
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_emg", EU_ALERT, EU_ALERT_BG, inner, { hazardTop: true })}</svg>`;
+	return dataUrl(svg);
 }
 
 /**
- * One key counting every agent in scope, by state: a ring filling the key
- * with the total in its hole, or a list of the non-zero states. Colours
- * carry the meaning, so there is no footer; a press's feedback (FOCUSING…,
- * ALL CLEAR) and the reason for missing counts (CONNECTING, OFFLINE) show
- * in the centre instead. Without counts there are never stale numbers.
+ * Key 0 (Summary): Clean .eu-panel MAGI 3-Chambers (normal) or EvaEmergencyHex (alert).
  */
-export function summaryTile(counts: Counts | null, look: SummaryLook, opt: SummaryOpts = {}): string {
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
+export function summaryTile(counts: Counts | null, _look: SummaryLook, opt: SummaryOpts = {}): string {
+	const urgent = opt.globalAlert?.urgent ?? (counts ? counts.blocked + counts.error : 0);
+	const unseen = opt.globalAlert?.unseen ?? (counts ? counts.unseen : 0);
+
+	if (urgent > 0) {
+		return emergencyHexSvg("EMERGENCY", `×${urgent}`, "ALERT");
+	}
+	if (unseen > 0) {
+		return emergencyHexSvg("ATTENTION", `×${unseen}`, "NEED");
+	}
+
+	const isScoped = Boolean(opt.scoped);
+	const accent = isScoped ? EU_BLUE_LIT : EU_ACCENT;
+	const border = isScoped ? EU_BLUE_BORDER : EU_BORDER;
+
+	let inner = "";
 	if (opt.dim) {
-		svg += `<g opacity="0.45">`;
+		inner += `<g opacity="0.45">`;
 	}
-	const message = opt.footer ? centreMessage(opt.footer, opt.footerRed ? COL_RED : COL_TEXT) : "";
-	if (look === "list" && counts) {
-		svg += message || summaryList(counts);
-	} else {
-		svg += ring(counts, 72, 72, 55, 22);
-		svg += message || text(72, 88, counts ? String(counts.total) : "–", 46, COL_TEXT, 700);
-	}
+	inner += euPanelHead(isScoped ? "MAGI·SPC" : "MAGI·01", isScoped ? "SPC" : "SYS", {
+		accent,
+		border,
+		headBg: EU_SURFACE_2,
+	});
+
+	const running = counts ? counts.working + counts.busy : 0;
+	const done = counts ? counts.idle : 0;
+	const spaces = opt.spaceCount ?? (counts ? counts.total : 0);
+
+	// Clean MAGI 3-chambers in unified amber chrome (mint ONLY on DONE number & NOMINAL text!)
+	inner += `<polygon points="32,31 112,31 112,57 104,66 40,66 32,57" fill="${EU_SURFACE_2}" stroke="${border}" stroke-width="1.2"/>`;
+	inner += `<text x="72" y="42" fill="${EU_MUTED}" font-family="${FONT_MONO}" font-size="7.2" font-weight="700" letter-spacing="0.5" text-anchor="middle">SPACES</text>`;
+	inner += `<text x="72" y="61" fill="${EU_INK}" font-family="${FONT_TELOP}" font-size="22" font-weight="700" text-anchor="middle">${counts ? String(spaces) : "–"}</text>`;
+
+	inner += `<polygon points="2,71 69,71 69,108 10,108 2,100" fill="${EU_SURFACE_2}" stroke="${EU_BORDER}" stroke-width="1.2"/>`;
+	inner += `<text x="36" y="82" fill="${EU_MUTED}" font-family="${FONT_MONO}" font-size="7" font-weight="700" letter-spacing="0.4" text-anchor="middle">RUNNING</text>`;
+	inner += `<text x="36" y="103" fill="${EU_ACCENT}" font-family="${FONT_TELOP}" font-size="22" font-weight="700" text-anchor="middle">${counts ? String(running) : "—"}</text>`;
+
+	inner += `<polygon points="75,71 142,71 142,100 134,108 75,108" fill="${EU_SURFACE_2}" stroke="${EU_BORDER}" stroke-width="1.2"/>`;
+	inner += `<text x="108" y="82" fill="${EU_MUTED}" font-family="${FONT_MONO}" font-size="7" font-weight="700" letter-spacing="0.4" text-anchor="middle">DONE</text>`;
+	inner += `<text x="108" y="103" fill="${EU_MINT}" font-family="${FONT_TELOP}" font-size="22" font-weight="700" text-anchor="middle">${counts ? String(done) : "—"}</text>`;
+
+	const leftStatus = opt.footer ? truncate(opt.footer, 12) : isScoped ? "◄ ALL SPACES" : "NOMINAL";
+	inner += euPanelFoot(leftStatus, isScoped ? "全体" : "可決", {
+		barBg: EU_SURFACE_2,
+		barInk: isScoped ? EU_ACCENT : EU_MINT,
+		border,
+	});
+
 	if (opt.dim) {
-		svg += `</g>`;
+		inner += `</g>`;
 	}
-	svg += `</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_magi", border, EU_SURFACE, inner)}</svg>`;
 	return dataUrl(svg);
 }
 
 export type ControlFace = {
 	caption: string;
+	badge?: string;
 	value: string;
 	footer: string;
 	tone: "blue" | "green" | "mauve";
-	/** Overrides the tone's colour for the value, e.g. white for ALL on the Scope key. */
 	color?: string;
-	/** Fills the key with this colour (a space's own); all text then takes black or white. */
 	fill?: string;
 	dim?: boolean;
+	alertCount?: number;
 	flash?: { text: string; ok: boolean };
 };
 
-const TONE: Record<ControlFace["tone"], string> = { blue: COL_BLUE, green: COL_GREEN, mauve: COL_MAUVE };
+const TONE: Record<ControlFace["tone"], string> = { blue: EU_BLUE_LIT, green: EU_MINT, mauve: EU_ACCENT };
 
-/** Splits a long value onto two lines at a space, when one exists. */
-function valueLines(value: string): string[] {
-	const chars = [...value];
-	if (chars.length <= 9) {
-		return [value];
-	}
-	const cut = value.lastIndexOf(" ", 10);
-	if (cut > 0) {
-		return [truncate(value.slice(0, cut), 10), truncate(value.slice(cut + 1).trim(), 10)];
-	}
-	return [truncate(value, 10)];
-}
-
-/**
- * A control key: what it does in small caps at the top, the command or
- * value large in the middle, and where a press goes at the bottom. A flash
- * replaces the footer briefly after a press.
- */
+/** Key 1 (SPACES): Clean .eu-kpi-card / .eu-dir-card with edge-to-edge DIN Condensed label. */
 export function controlTile(face: ControlFace): string {
-	const ink = face.fill ? inkOn(face.fill) : undefined;
-	const colour = ink ?? face.color ?? TONE[face.tone];
-	const quiet = ink ?? COL_SUBTEXT;
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
-	if (face.fill) {
-		svg += `<rect width="144" height="144" fill="${face.fill}"/>`;
-	}
+	const hasAlert = Boolean(face.alertCount && face.alertCount > 0);
+	const accent = hasAlert ? EU_HEX_RED : (face.fill ?? TONE[face.tone]);
+	const border = hasAlert ? EU_ALERT : face.tone === "blue" ? EU_BLUE_BORDER : EU_BORDER;
+	const bg = hasAlert ? EU_ALERT_BG : EU_SURFACE;
+	const badge = shortMachine(face.badge) || "ALL";
+
+	let inner = "";
 	if (face.dim) {
-		svg += `<g opacity="0.45">`;
+		inner += `<g opacity="0.45">`;
 	}
-	svg += `<text x="8" y="22" fill="${quiet}" font-family="sans-serif" font-size="16" font-weight="700">${esc(truncate(face.caption.toUpperCase(), 13))}</text>`;
-	const lines = valueLines(face.value);
-	if (lines.length === 2) {
-		svg += text(72, 66, lines[0], 24, colour, 700);
-		svg += text(72, 94, lines[1], 24, colour, 700);
+
+	inner += euPanelHead(face.caption, badge, {
+		accent,
+		border,
+		headBg: hasAlert ? "#240505" : face.tone === "blue" ? "#0a1220" : EU_SURFACE_2,
+		rightColor: accent,
+		alertTag: hasAlert,
+	});
+
+	// Subtle horizontal rule watermark (no busy graphics behind text)
+	inner += `<line x1="0" y1="70" x2="144" y2="70" stroke="${accent}" stroke-opacity="0.1" stroke-width="1"/>`;
+
+	const rawVal = face.value.toUpperCase();
+	if ([...rawVal].length <= 5) {
+		inner += text(72, 84, rawVal, 44, EU_INK, 700, FONT_TELOP);
 	} else {
-		const length = [...lines[0]].length;
-		const size = length <= 1 ? 64 : length <= 4 ? 40 : length <= 7 ? 30 : 24;
-		svg += text(72, 74 + size / 3, lines[0], size, colour, 700);
+		const lines = wrapFixed(rawVal, 140, 20, 2);
+		const startY = lines.length === 1 ? 78 : 66;
+		lines.forEach((line, i) => {
+			inner += `<text x="2" y="${startY + i * 24}" fill="${EU_INK}" font-family="${FONT_TELOP}" font-size="22" font-weight="700" letter-spacing="0.5">${esc(line)}</text>`;
+		});
 	}
+
+	const barBg = face.flash ? (face.flash.ok ? "#091810" : EU_ALERT) : hasAlert ? EU_ALERT : face.tone === "blue" ? "#0a1220" : EU_SURFACE_2;
+	const barInk = face.flash ? (face.flash.ok ? EU_MINT : EU_INK) : hasAlert ? EU_INK : accent;
+	const leftFoot = face.flash ? face.flash.text : hasAlert ? `! ${face.alertCount} ALERT` : face.footer.toUpperCase();
+	inner += euPanelFoot(leftFoot, hasAlert ? "警報" : "区域", { barBg, barInk, border });
+
 	if (face.dim) {
-		svg += `</g>`;
+		inner += `</g>`;
 	}
-	if (face.flash) {
-		svg += text(72, 135, truncate(face.flash.text, 14), 17, face.flash.ok ? COL_GREEN : COL_RED, 700);
-	} else if (face.footer) {
-		svg += text(72, 135, truncate(face.footer, 14), 17, quiet, 700);
-	}
-	svg += `</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_ctrl", border, bg, inner, { hazardTop: hasAlert })}</svg>`;
 	return dataUrl(svg);
 }
 
-function text(x: number, y: number, value: string, size: number, colour: string, weight: number): string {
-	return `<text x="${x}" y="${round(y)}" fill="${colour}" font-family="sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="middle">${esc(value)}</text>`;
+function text(x: number, y: number, value: string, size: number, colour: string, weight: number, family = FONT_SANS): string {
+	return `<text x="${x}" y="${round(y)}" fill="${colour}" font-family="${family}" font-size="${size}" font-weight="${weight}" text-anchor="middle">${esc(value)}</text>`;
 }
 
 function round(n: number): number {
 	return Number(n.toFixed(2));
 }
 
-/**
- * One of the two pager controls: a large arrow with the page indicator
- * below. The arrow is white when there is a page in its direction and grey
- * at the first or last page; dim marks it inert while offline.
- */
 export function pagerTile(left: boolean, current: number, total: number, dim: boolean): string {
-	const arrow = left ? "←" : "→";
 	const more = left ? current > 1 : current < total;
-	const arrowColor = more ? COL_TEXT : COL_OVERLAY;
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
-	if (dim) {
-		svg += `<g opacity="0.45">`;
-	}
-	svg += `<text x="72" y="82" fill="${arrowColor}" font-family="sans-serif" font-size="58" font-weight="700" text-anchor="middle">${arrow}</text>`;
-	svg += `<text x="72" y="128" fill="${COL_SUBTEXT}" font-family="sans-serif" font-size="24" font-weight="700" text-anchor="middle">${current}/${total}</text>`;
-	if (dim) {
-		svg += `</g>`;
-	}
-	svg += `</svg>`;
-	return dataUrl(svg);
-}
+	const accent = more ? EU_ACCENT : EU_DIM;
+	const border = more ? EU_BORDER : EU_BORDER_SOFT;
 
-/** Back to the profile the deck was opened from. */
-export function backTile(): string {
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
-	svg += `<path d="M86 30L50 64L86 98" fill="none" stroke="${COL_TEXT}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>`;
-	svg += text(72, 134, "BACK", 20, COL_SUBTEXT, 700);
-	svg += `</svg>`;
-	return dataUrl(svg);
-}
-
-/**
- * One choice while the Scope key's picker is open: the whole key in the
- * space's colour (dark with white text when it has none), its name in
- * black or white, its agent count, and how many need you. The scope in
- * force carries an inset ring in the text colour.
- */
-export function scopeOptionTile(name: string, color: string | undefined, counts: Counts, current: boolean): string {
-	const ink = color ? inkOn(color) : COL_WHITE;
-	const label = fitName(name);
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
-	if (color) {
-		svg += `<rect width="144" height="144" fill="${color}"/>`;
+	let inner = "";
+	if (dim) {
+		inner += `<g opacity="0.45">`;
 	}
-	if (current) {
-		svg += `<rect x="7" y="7" width="130" height="130" rx="14" fill="none" stroke="${ink}" stroke-width="6"/>`;
-	}
-	const two = label.lines.length === 2;
-	label.lines.forEach((line, i) => {
-		const y = two ? 56 + i * 26 : 70 + label.size / 3;
-		svg += text(72, y, line, label.size, ink, 700);
+	inner += euPanelHead(left ? "PREV" : "NEXT", `${current}/${total}`, { accent, border });
+	const chevron = left ? "M86 44 L54 70 L86 96" : "M58 44 L90 70 L58 96";
+	inner += `<path d="${chevron}" fill="none" stroke="${accent}" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>`;
+	inner += euPanelFoot(`${String(current).padStart(2, "0")} / ${String(total).padStart(2, "0")}`, "頁", {
+		barBg: EU_SURFACE_2,
+		barInk: more ? EU_INK : EU_DIM,
+		border,
 	});
-	const urgent = counts.blocked + counts.error;
-	if (urgent) {
-		svg += text(72, 110, `${urgent} NEED${urgent === 1 ? "S" : ""} YOU`, 16, color ? ink : COL_RED, 700);
+	if (dim) {
+		inner += `</g>`;
 	}
-	svg += text(72, 128, `${counts.total} AGENT${counts.total === 1 ? "" : "S"}`, 17, ink, 700);
-	svg += `</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_page", border, EU_SURFACE, inner)}</svg>`;
 	return dataUrl(svg);
 }
 
-/** The way into the Herdr Deck profile: the plugin's own ram icon. */
+export function backTile(): string {
+	let inner = euPanelHead("RETURN", "ESC", { accent: EU_ACCENT, border: EU_BORDER });
+	inner += `<path d="M86 44 L54 70 L86 96" fill="none" stroke="${EU_ACCENT}" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>`;
+	inner += euPanelFoot("BACK", "戻", { barBg: EU_SURFACE_2, barInk: EU_ACCENT, border: EU_BORDER });
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_back", EU_BORDER, EU_SURFACE, inner)}</svg>`;
+	return dataUrl(svg);
+}
+
+export function scopeOptionTile(name: string, color: string | undefined, counts: Counts, current: boolean, machine?: string): string {
+	const urgent = counts.blocked + counts.error;
+	const accent = urgent ? EU_HEX_RED : current ? EU_MINT : (color || (machine ? EU_ACCENT : EU_BLUE_LIT));
+	const border = urgent ? EU_ALERT : current ? EU_MINT_BORDER : machine ? EU_BORDER : EU_BLUE_BORDER;
+	const hostTag = shortMachine(machine || "LOCAL");
+
+	let inner = euPanelHead("SPACE", hostTag, {
+		accent,
+		border,
+		rightColor: accent,
+		headBg: urgent ? "#240505" : current ? "#091810" : EU_SURFACE_2,
+		alertTag: urgent > 0,
+	});
+	const lines = wrapFixed(name.toUpperCase(), 140, 18, 2);
+	lines.forEach((line, i) => {
+		inner += `<text x="2" y="${62 + i * 22}" fill="${EU_INK}" font-family="${FONT_TELOP}" font-size="21" font-weight="700" letter-spacing="0.5">${esc(line)}</text>`;
+	});
+	if (urgent) {
+		inner += `<text x="2" y="104" fill="${EU_HEX_RED}" font-family="${FONT_MONO}" font-size="10.5" font-weight="800">! ${urgent} ALERT</text>`;
+	}
+	inner += euPanelFoot(`${counts.total} UNIT${counts.total === 1 ? "" : "S"}`, urgent ? "緊急" : current ? "選択" : "区域", {
+		barBg: urgent ? EU_ALERT : current ? "#091810" : EU_SURFACE_2,
+		barInk: urgent ? EU_INK : accent,
+		border,
+	});
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_opt", border, urgent ? EU_ALERT_BG : EU_SURFACE, inner, { focused: current, hazardTop: urgent > 0 })}</svg>`;
+	return dataUrl(svg);
+}
+
 export function openTile(): string {
 	return dataUrl(RAM_SVG);
 }
 
 export function emptyTile(): string {
+	const inner = `<line x1="63" y1="72" x2="81" y2="72" stroke="${EU_BORDER_SOFT}" stroke-width="1.2"/><line x1="72" y1="63" x2="72" y2="81" stroke="${EU_BORDER_SOFT}" stroke-width="1.2"/>`;
 	return dataUrl(
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144"><circle cx="72" cy="72" r="7" fill="${COL_SURFACE}"/></svg>`,
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_empty", EU_BORDER_SOFT, EU_BG, inner)}</svg>`,
 	);
 }
 
 export function newSpaceTile(dim: boolean): string {
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
+	let inner = "";
 	if (dim) {
-		svg += `<g opacity="0.45">`;
+		inner += `<g opacity="0.45">`;
 	}
-	svg += `<text x="72" y="86" fill="${COL_GREEN}" font-family="sans-serif" font-size="64" font-weight="600" text-anchor="middle">+</text>`;
-	svg += `<text x="72" y="130" fill="${COL_SUBTEXT}" font-family="sans-serif" font-size="18" font-weight="700" text-anchor="middle">NEW SPACE</text>`;
+	inner += euPanelHead("SPACE", "NEW", { accent: EU_MINT, border: EU_MINT_BORDER });
+	inner += `<text x="72" y="86" fill="${EU_MINT}" font-family="${FONT_TELOP}" font-size="48" font-weight="700" text-anchor="middle">+</text>`;
+	inner += euPanelFoot("NEW SPACE", "追加", { barBg: "#091810", barInk: EU_MINT, border: EU_MINT_BORDER });
 	if (dim) {
-		svg += `</g>`;
+		inner += `</g>`;
 	}
-	svg += `</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_new", EU_MINT_BORDER, EU_SURFACE, inner)}</svg>`;
 	return dataUrl(svg);
 }
 
 function messageTile(lines: string[], color: string): string {
-	let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">`;
-	let y = 80 - 15 * (lines.length - 1);
+	const border = color === EU_ALERT ? EU_ALERT : EU_BORDER;
+	let inner = "";
+	let y = 78 - 14 * (lines.length - 1);
 	for (const line of lines) {
-		svg += `<text x="72" y="${y}" fill="${color}" font-family="sans-serif" font-size="20" font-weight="700" text-anchor="middle">${esc(truncate(line, 11))}</text>`;
-		y += 30;
+		inner += `<text x="72" y="${y}" fill="${color}" font-family="${FONT_TELOP}" font-size="22" font-weight="700" letter-spacing="1" text-anchor="middle">${esc(truncate(line, 12))}</text>`;
+		y += 28;
 	}
-	svg += `</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_msg", border, EU_SURFACE, inner, { hazardTop: color === EU_ALERT })}</svg>`;
 	return dataUrl(svg);
 }
 
 export function connectingTile(): string {
-	return messageTile(["HERDR", "CONNECTING"], COL_OVERLAY);
+	return messageTile(["HERDR", "SYNCING…"], EU_ACCENT);
 }
 
 export function noAgentsTile(scope: string): string {
-	return messageTile(["NO AGENTS", scope === "ALL" ? "IN HERDR" : `IN ${scope.toUpperCase()}`], COL_OVERLAY);
+	return messageTile(["NO UNITS", scope === "ALL" ? "STANDBY" : scope.toUpperCase()], EU_MUTED);
 }
 
 export function offlineTile(): string {
-	return messageTile(["HERDR", "OFFLINE"], COL_RED);
+	return messageTile(["LINK LOST", "OFFLINE"], EU_ALERT);
 }
+
+export const _FONT_TELOP = FONT_TELOP;
+export const _footerRow = footerRow;
+export type _FooterItem = FooterItem;
+export const _STATES = STATES;
