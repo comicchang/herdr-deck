@@ -570,8 +570,8 @@ export class DeckController {
 
 		if (!this.everConnected || this.snapshot === undefined) {
 			this.setImage(...ordered[0], connectingTile());
-			for (const [id, inst] of ordered.slice(1)) {
-				this.setImage(id, inst, emptyTile());
+			for (const [offset, [id, inst]] of ordered.slice(1).entries()) {
+				this.setImage(id, inst, emptyTile(offset + 1));
 			}
 			return;
 		}
@@ -585,8 +585,8 @@ export class DeckController {
 		const agents = this.agentsInScope();
 		if (agents.length === 0 && !offline) {
 			this.setImage(...ordered[0], noAgentsTile(scopeName(this.snapshot, this.scope)));
-			for (const [id, inst] of ordered.slice(1)) {
-				this.setImage(id, inst, emptyTile());
+			for (const [offset, [id, inst]] of ordered.slice(1).entries()) {
+				this.setImage(id, inst, emptyTile(offset + 1));
 			}
 			return;
 		}
@@ -616,7 +616,7 @@ export class DeckController {
 		const contentKeys = pagerOn ? ordered.slice(0, keys - 2) : ordered;
 		for (const [i, [id, inst]] of contentKeys.entries()) {
 			if (i >= visible.length) {
-				this.setImage(id, inst, emptyTile());
+				this.setImage(id, inst, emptyTile(i));
 				continue;
 			}
 			const agent = byAddress.get(visible[i]) as Term;
@@ -722,7 +722,7 @@ export class DeckController {
 		for (const [i, [id, inst]] of ordered.entries()) {
 			const space = choices[i];
 			if (!space) {
-				this.setImage(id, inst, emptyTile());
+				this.setImage(id, inst, emptyTile(i));
 				continue;
 			}
 			this.roles.set(id, "scopeOption");

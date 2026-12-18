@@ -723,10 +723,19 @@ export function openTile(): string {
 	return dataUrl(RAM_SVG);
 }
 
-export function emptyTile(): string {
-	const inner = `<line x1="63" y1="72" x2="81" y2="72" stroke="${EU_BORDER_SOFT}" stroke-width="1.2"/><line x1="72" y1="63" x2="72" y2="81" stroke="${EU_BORDER_SOFT}" stroke-width="1.2"/>`;
+export function emptyTile(slot?: number): string {
+	const num = String(slot !== undefined ? slot + 1 : 0).padStart(2, "0");
+	const monolithInk = "#8a5a32";
+	const ghostBorder = "#1f130a";
+	const inner =
+		`<g opacity="0.34">` +
+		`<text x="72" y="34" fill="${monolithInk}" font-family="${FONT_MONO}" font-size="10.5" font-weight="700" letter-spacing="3.5" text-anchor="middle" opacity="0.72">SEELE</text>` +
+		`<text x="72" y="88" fill="${monolithInk}" font-family="${FONT_TELOP}" font-size="56" font-weight="700" letter-spacing="2" text-anchor="middle">${num}</text>` +
+		`<line x1="34" y1="98" x2="110" y2="98" stroke="${monolithInk}" stroke-width="1" opacity="0.5"/>` +
+		`<text x="72" y="116" fill="${monolithInk}" font-family="${FONT_TELOP}" font-size="13.5" font-weight="700" letter-spacing="2.4" text-anchor="middle">SOUND ONLY</text>` +
+		`</g>`;
 	return dataUrl(
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell("p_empty", EU_BORDER_SOFT, EU_BG, inner)}</svg>`,
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">${euPanelShell(`p_empty_${num}`, ghostBorder, EU_BG, inner)}</svg>`,
 	);
 }
 
