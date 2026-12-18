@@ -95,6 +95,7 @@ export class Bridge {
 	 */
 	public async focusAgent(address: string): Promise<"focused" | "peeked"> {
 		await this.app.ensureOpen();
+		await this.app.run("overlay.close", {}).catch(() => {});
 		await this.app.run("agent.focus", { terminal: address });
 		const after = await this.app.status().catch(() => null);
 		if (after?.terminal !== address) {

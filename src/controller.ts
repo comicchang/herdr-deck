@@ -117,6 +117,7 @@ export class DeckController {
 	private failures = 0;
 	private readonly flashes = new Map<string, { flash: Flash; until: number }>();
 	private readonly instances = new Map<string, Instance>();
+	private lastAttention = "";
 	private lastFocused = "";
 	private readonly log: Logger;
 	private page = 0;
@@ -397,7 +398,15 @@ export class DeckController {
 
 	private hold(id: string, inst: Instance): void {
 		if (inst.kind === "summary") {
-			this.pressSummary(id);
+			if (this.scope) {
+				this.scope = "";
+				this.assignment = new Assignment();
+				this.page = 0;
+				this.saveScope("");
+				this.render();
+			} else {
+				this.pressSummary(id);
+			}
 		} else if (inst.kind === "scope") {
 			this.openPicker();
 		}
@@ -525,16 +534,24 @@ export class DeckController {
 			});
 	}
 
-	/** Jumps to the agent that needs the person most: blocked, then error, then unseen. */
+	/** Round-robins through all global agents needing attention: blocked, error, then unseen. */
 	private pressSummary(id: string): void {
 		if (!this.ready() || !this.snapshot) {
 			return;
 		}
-		const next = attentionQueue(this.agentsInScope(), focusedAddress(this.snapshot))[0];
-		if (!next) {
+		const queue = attentionQueue(this.snapshot.agents, "");
+		if (queue.length === 0) {
+			this.lastAttention = "";
 			this.flash(id, { text: "ALL CLEAR", ok: true });
 			return;
 		}
+		const focused = focusedAddress(this.snapshot);
+		const lastIdx = this.lastAttention ? queue.indexOf(this.lastAttention) : -1;
+		const curIdx = focused ? queue.indexOf(focused) : -1;
+		const nextIdx =
+			lastIdx >= 0 ? (lastIdx + 1) % queue.length : curIdx >= 0 ? (curIdx + 1) % queue.length : 0;
+		const next = queue[nextIdx];
+		this.lastAttention = next;
 		this.summaryTargets.set(id, next);
 		this.startFocus(next);
 	}
@@ -803,19 +820,8 @@ export class DeckController {
 			case "summary":
 				if (this.picking) {
 					this.closePicker("");
-				} else if (this.scope) {
-					this.scope = "";
-					this.assignment = new Assignment();
-					this.page = 0;
-					this.saveScope("");
-					this.render();
-				} else if (this.ready() && this.snapshot) {
-					// Already in ALL SPACES: if any agent globally needs attention (blocked/error/unseen), jump right to it!
-					const next = attentionQueue(this.snapshot.agents, focusedAddress(this.snapshot))[0];
-					if (next) {
-						this.summaryTargets.set(id, next);
-						this.startFocus(next);
-					}
+				} else {
+					this.pressSummary(id);
 				}
 				return;
 			case "open":
