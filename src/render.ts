@@ -607,9 +607,9 @@ const TONE: Record<ControlFace["tone"], string> = { blue: EU_BLUE_LIT, green: EU
 export function controlTile(face: ControlFace): string {
 	const hasAlert = Boolean(face.alertCount && face.alertCount > 0);
 	const accent = hasAlert ? EU_HEX_RED : (face.fill ?? TONE[face.tone]);
-	const border = hasAlert ? EU_ALERT : face.tone === "blue" ? EU_BLUE_BORDER : EU_BORDER;
+	const border = hasAlert ? EU_ALERT : face.tone === "green" ? EU_MINT_BORDER : face.tone === "blue" ? EU_BLUE_BORDER : EU_BORDER;
 	const bg = hasAlert ? EU_ALERT_BG : EU_SURFACE;
-	const badge = shortMachine(face.badge) || "ALL";
+	const badge = face.badge === "NEW" ? "NEW" : (shortMachine(face.badge) || "ALL");
 
 	let inner = "";
 	if (face.dim) {
@@ -619,7 +619,7 @@ export function controlTile(face: ControlFace): string {
 	inner += euPanelHead(face.caption, badge, {
 		accent,
 		border,
-		headBg: hasAlert ? "#240505" : face.tone === "blue" ? "#0a1220" : EU_SURFACE_2,
+		headBg: hasAlert ? "#240505" : face.tone === "green" ? "#091810" : face.tone === "blue" ? "#0a1220" : EU_SURFACE_2,
 		rightColor: accent,
 		alertTag: hasAlert,
 	});
@@ -628,7 +628,9 @@ export function controlTile(face: ControlFace): string {
 	inner += `<line x1="0" y1="70" x2="144" y2="70" stroke="${accent}" stroke-opacity="0.1" stroke-width="1"/>`;
 
 	const rawVal = face.value.toUpperCase();
-	if ([...rawVal].length <= 5) {
+	if (rawVal === "+") {
+		inner += text(72, 90, "+", 58, accent, 700, FONT_TELOP);
+	} else if ([...rawVal].length <= 5) {
 		inner += text(72, 84, rawVal, 44, EU_INK, 700, FONT_TELOP);
 	} else {
 		const lines = wrapFixed(rawVal, 140, 20, 2);
@@ -638,10 +640,10 @@ export function controlTile(face: ControlFace): string {
 		});
 	}
 
-	const barBg = face.flash ? (face.flash.ok ? "#091810" : EU_ALERT) : hasAlert ? EU_ALERT : face.tone === "blue" ? "#0a1220" : EU_SURFACE_2;
+	const barBg = face.flash ? (face.flash.ok ? "#091810" : EU_ALERT) : hasAlert ? EU_ALERT : face.tone === "green" ? "#091810" : face.tone === "blue" ? "#0a1220" : EU_SURFACE_2;
 	const barInk = face.flash ? (face.flash.ok ? EU_MINT : EU_INK) : hasAlert ? EU_INK : accent;
 	const leftFoot = face.flash ? face.flash.text : hasAlert ? `! ${face.alertCount} ALERT` : face.footer.toUpperCase();
-	inner += euPanelFoot(leftFoot, hasAlert ? "警報" : "区域", { barBg, barInk, border });
+	inner += euPanelFoot(leftFoot, hasAlert ? "警報" : face.tone === "green" ? "新規" : "区域", { barBg, barInk, border });
 
 	if (face.dim) {
 		inner += `</g>`;

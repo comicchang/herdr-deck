@@ -107,7 +107,7 @@ export function controlFace(
 		}
 		case "newtab": {
 			const dir = newTabDir(settings, target);
-			return { caption: "new tab", value: "+", footer: target?.ok && dir ? basename(dir) || dir : footer, tone: "green", dim };
+			return { caption: "NEW TERM", badge: "NEW", value: "+", footer: target?.ok && dir ? basename(dir) || dir : footer, tone: "green", dim };
 		}
 	}
 }

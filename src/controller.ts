@@ -286,6 +286,24 @@ export class DeckController {
 		if (!this.ready() || !this.snapshot) {
 			return;
 		}
+		const urgentAddrs = attentionQueue(this.snapshot.agents, "");
+		if (urgentAddrs.length > 0) {
+			const byAddr = new Map(this.snapshot.agents.map((a) => [a.address, a]));
+			const urgentSpaces: string[] = [];
+			for (const addr of urgentAddrs) {
+				const sid = byAddr.get(addr)?.spaceId;
+				if (sid && !urgentSpaces.includes(sid)) {
+					urgentSpaces.push(sid);
+				}
+			}
+			if (urgentSpaces.length > 0) {
+				const curIdx = urgentSpaces.indexOf(this.scope);
+				const next = curIdx >= 0 ? urgentSpaces[(curIdx + 1) % urgentSpaces.length] : urgentSpaces[0];
+				this.setScope(next);
+				this.saveScope(next);
+				return;
+			}
+		}
 		const next = nextScope(this.snapshot, this.scope);
 		this.setScope(next);
 		this.saveScope(next);
@@ -887,6 +905,26 @@ export class DeckController {
 	 */
 	private targetFor(id: string, inst: Instance): Target {
 		const settings = inst.settings as ControlSettings;
+		if (inst.kind === "newtab" && !settings.target && this.snapshot) {
+			const focused = resolveTarget(this.snapshot, settings);
+			if (this.scope) {
+				if (focused.ok && focused.term.spaceId === this.scope) {
+					return focused;
+				}
+				const inScope = this.snapshot.agents.find((a) => a.spaceId === this.scope);
+				if (inScope) {
+					return { ok: true, term: inScope, pinned: false, footer: inScope.spaceName || inScope.name };
+				}
+			}
+			if (focused.ok) {
+				return focused;
+			}
+			const first = this.snapshot.agents[0];
+			if (first) {
+				return { ok: true, term: first, pinned: false, footer: first.spaceName || first.name };
+			}
+			return focused;
+		}
 		const target = resolveTarget(this.snapshot!, settings);
 		if (target.ok && target.pinned) {
 			const pin = target.repin ?? { target: target.term.address, targetLabel: target.term.where };
